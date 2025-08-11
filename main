@@ -1,0 +1,95 @@
+#include <reg51.h>
+#include <intrins.h>
+
+#define SDA P1_0
+#define SCL P1_1
+
+void I2C_Start(void);
+void I2C_Stop(void);
+bit I2C_Write(unsigned char dat);
+unsigned char I2C_Read(bit ack);
+
+void Delay_us(unsigned int);
+
+void main() {
+    unsigned char data_write = 0x55;
+    unsigned char data_read;
+
+    I2C_Start();
+    I2C_Write(0xA0);       // EEPROM address + write bit
+    I2C_Write(0x00);       // Memory address
+    I2C_Write(data_write); // Data to write
+    I2C_Stop();
+
+    // Small delay before reading
+    Delay_us(5000);
+
+    I2C_Start();
+    I2C_Write(0xA0);       // EEPROM address + write bit
+    I2C_Write(0x00);       // Memory address
+    I2C_Start();
+    I2C_Write(0xA1);       // EEPROM address + read bit
+    data_read = I2C_Read(0);
+    I2C_Stop();
+
+    while(1); // Loop forever
+}
+
+// I2C start condition
+void I2C_Start(void) {
+    SDA = 1;
+    SCL = 1;
+    SDA = 0;
+    SCL = 0;
+}
+
+// I2C stop condition
+void I2C_Stop(void) {
+    SDA = 0;
+    SCL = 1;
+    SDA = 1;
+}
+
+// Write one byte, return ack bit
+bit I2C_Write(unsigned char dat) {
+    unsigned char i;
+    bit ack;
+
+    for(i=0; i<8; i++) {
+        SDA = (dat & 0x80) != 0;
+        SCL = 1;
+        _nop_();
+        SCL = 0;
+        dat <<= 1;
+    }
+    SDA = 1;   // Release SDA for ack bit
+    SCL = 1;
+    ack = SDA;
+    SCL = 0;
+    return !ack; // ack = 0 means success
+}
+
+// Read one byte, send ack if ack=1
+unsigned char I2C_Read(bit ack) {
+    unsigned char i, dat=0;
+
+    SDA = 1; // Release SDA for input
+    for(i=0; i<8; i++) {
+        dat <<= 1;
+        SCL = 1;
+        if(SDA) dat |= 1;
+        SCL = 0;
+    }
+    SDA = !ack;  // Send ack bit
+    SCL = 1;
+    SCL = 0;
+    SDA = 1; // Release SDA
+    return dat;
+}
+
+// Simple microsecond delay
+void Delay_us(unsigned int t) {
+    unsigned int i,j;
+    for(i=0; i<t; i++)
+        for(j=0; j<10; j++);
+}
